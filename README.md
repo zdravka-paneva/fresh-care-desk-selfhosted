@@ -1,28 +1,55 @@
-# Fresh Care Desk – обслужване на клиенти за FreshBox (PoC)
+# Fresh Care Desk – собствен сървър (бонус „Пълен продукт“)
 
 Клиентът на FreshBox пише от телефона си (име, имейл, номер на доставка, съобщение, по желание снимка) и веднага получава номер на запитване. n8n проверява доставката, разпознава отдела, настроението и спешността с AI, прилага детерминистично правилата R1–R8 от данните в базата и съставя отговор само от наръчника (RAG). Простите случаи се отговарят автоматично по имейл, останалите чакат одобрение от човек (Gmail), а екипът ги вижда на живо в табло.
 
-- **Live:** https://fresh-care-desk.vercel.app · вход за служители: `/staff` (тестови акаунти – в имейла за предаване, не в репото)
+- **Live (HTTPS, собствен сървър):** https://app.165-227-235-183.sslip.io · служители: `/staff` · n8n: https://n8n.165-227-235-183.sslip.io (тестови акаунти – в имейла за предаване, не в репото)
+- Това е отделно копие на решението на задача 1 (https://github.com/zdravka-paneva/fresh-care-desk), пренесено изцяло на собствен VPS: без Vercel и без Supabase. Задача 1 не е променяна.
 - **Условие:** [`docs/assignment.md`](docs/assignment.md) · **План:** [`docs/implementation-plan.md`](docs/implementation-plan.md) · **Решения:** [`docs/adr/`](docs/adr) · **n8n настройка:** [`docs/n8n-setup.md`](docs/n8n-setup.md) · **Тестове:** [`docs/test-results.md`](docs/test-results.md) (17/17 на живо)
+
+## Бонус „Пълен продукт“: какво и къде
+
+| Изискване | Как е изпълнено |
+|---|---|
+| VPS в ЕС, Ubuntu LTS, cloud-init | DigitalOcean LON1, Ubuntu 24.04 LTS, 2 vCPU / 4 GB. Създаден с user data `#include` → [`deploy/cloud-init.fcd-bonus.yaml`](deploy/cloud-init.fcd-bonus.yaml) (шаблон: [`deploy/cloud-init.yaml`](deploy/cloud-init.yaml)) |
+| Потребител `deploy`, само SSH ключ, без root | cloud-init: `deploy` (sudo, docker), `disable_root`, `ssh_pwauth: false`, `sshd_config.d/99-hardening.conf` (`PermitRootLogin no`, `PasswordAuthentication no`, `AllowUsers deploy`), fail2ban. Проверено: `ssh root@…` → `Permission denied` |
+| Автоматични security обновления | `unattended-upgrades` + `20auto-upgrades` |
+| DO Firewall | 80/443 за всички; 22 и 9443 само от IP-то на администратора; 81 не е отворен (SSH тунел); всичко останало е затворено. Снимка: [`docs/bonus/firewall-rules.png`](docs/bonus/firewall-rules.png) |
+| Един docker compose | [`deploy/docker-compose.yml`](deploy/docker-compose.yml): NPM 2.17.1, app (GHCR), n8n 2.41.6, Postgres 17 + pgvector 0.8.7, Portainer CE 2.45.5. Портове публикува само NPM (+ Portainer 9443); `db` и `n8n` са само във вътрешната мрежа `backend`; данните са във volumes |
+| Собствен вход за служители | scrypt + `staff_sessions` (sha256 на токена) + httpOnly/Secure/SameSite=strict бисквитка + Origin проверка + rate limit ([`lib/server/staff-auth.ts`](lib/server/staff-auth.ts), [`app/api/auth/`](app/api/auth)) |
+| Качване на файлове на сървъра | `/api/photos` → volume `uploads` (magic bytes, 5 MB, `incoming/<uuid>.<ext>`); n8n чете read-only |
+| DNS + Let's Encrypt през NPM | `app.165-227-235-183.sslip.io`, `n8n.165-227-235-183.sslip.io` (без собствен домейн → sslip.io, ADR 0007), Force SSL, HTTP/2, HSTS |
+| Browser → API route → n8n webhook със секрет; rate limit | Браузърът вика само `/api/*`; app → `http://n8n:5678/webhook/*` с `X-Webhook-Secret` (Header Auth в n8n); rate limit на `/api/tickets`, `/api/track`, `/api/photos`, `/api/auth/login` |
+| GitHub Actions | [`ci.yml`](.github/workflows/ci.yml): PR → eslint, tsc, `npm test`, проверка на n8n JSON, build, docker build. [`release.yml`](.github/workflows/release.yml): merge в main → `ghcr.io/zdravka-paneva/fresh-care-desk-selfhosted:1.0.<run>` + `latest`. Всички actions са закачени към SHA. Без auto deploy: release се пуска в Portainer |
+| Сикрети | Сървър: `deploy/.env` (генериран от [`make-env.sh`](deploy/make-env.sh) с `openssl rand`, chmod 600, в `.gitignore`). n8n: Credentials (импортирани от [`n8n-bootstrap.sh`](deploy/n8n-bootstrap.sh), въведени скрито). GitHub: само вграденият `GITHUB_TOKEN` (packages: write) |
+| Backup с проверено възстановяване | [`backup.sh`](deploy/backup.sh) (cron 03:15, `pg_dump -Fc` на `freshcare` и `n8n`, 14 дни) + [`restore-test.sh`](deploy/restore-test.sh) (възстановява в отделна база и сравнява броя редове). Резултат на сървъра на 2026-12-13: всички таблици съвпадат (deliveries 12/12, kb_documents 10/10, staff 2/2 …) |
+
+### Пускане на нова версия (release)
+1. Merge в `main` → GitHub Actions публикува образ `1.0.<run>` и `latest` в GHCR.
+2. Portainer (https://<IP>:9443) → Containers → `fcd-app-1` → **Recreate** с **Re-pull image**; или на сървъра: `cd /opt/fcd/app/deploy && docker compose pull app && docker compose up -d app`. Конкретна версия: `APP_VERSION=1.0.<run>` в `.env`.
+
+### Инсталация от нулата (≈30 мин)
+1. Droplet с user data `#include https://raw.githubusercontent.com/zdravka-paneva/fresh-care-desk-selfhosted/main/deploy/cloud-init.fcd-bonus.yaml`; DO Firewall както горе.
+2. `ssh deploy@<IP>` → `cd /opt/fcd && git clone https://github.com/zdravka-paneva/fresh-care-desk-selfhosted app && cd app/deploy && ./make-env.sh <IP> && docker compose up -d`
+3. Portainer админ (9443, setup token от `docker compose logs portainer`); NPM през `ssh -L 8181:127.0.0.1:81 deploy@<IP>` → два Proxy Host-а (app:3000, n8n:5678 + Websockets) с Let's Encrypt.
+4. n8n owner → `./n8n-bootstrap.sh` (имейл, нов Gemini ключ, нов OAuth клиент) → n8n: WF-1 Execute, `FCD Gmail` → Sign in with Google.
+5. `./create-staff.sh manager@example.com "…" manager` и агент; cron за `backup.sh`; `./restore-test.sh`.
 
 ## Архитектура
 
 ```
-Браузър (Next.js, Vercel fra1)
-  ├─ /            форма ──► POST /api/tickets ──┐   (zod, rate limit, X-Webhook-Secret само на сървъра)
-  │   └─ снимка ──► Supabase Storage ticket-photos/incoming/<uuid> (anon: само INSERT)
-  ├─ /track       ──► POST /api/track ──────────┤
-  └─ /staff       табло: Supabase Auth + Realtime + RLS (publishable key)
-        ├─ смяна на статус ──► Supabase (RLS + guard trigger)
-        ├─ „Редактирай и изпрати“ ──► POST /api/staff/send ──┤
-        └─ „Асистент“ (manager) ──► POST /api/staff/assistant ┤
-                                                              ▼
-n8n (Webhook + Header Auth) ── Supabase (service role само в n8n Credentials)
-  WF-2: валидация → R1 → injection guard → снимка (vision) → Sentiment Analysis → Text Classifier
-        → правила R6 → R2–R5 (Switch/Set) → AI Agent + Vector Store tool (RAG, Structured Output)
-        → R7/R8 → запис → Respond (номер) → WF-3 (одобрение / имейл)
-  Gemini (LLM, vision, embeddings 3072) · Gmail (отговори, Send and Wait одобрение, отчет, аларми)
-Supabase: deliveries, staff, tickets, security_log, error_log, kb_documents (pgvector), bucket ticket-photos
+Интернет ──► DO Firewall (80/443 всички · 22, 9443 само админ IP)
+  └─► NGINX Proxy Manager (единствените публикувани портове; Let's Encrypt; админ :81 само на 127.0.0.1)
+        ├─ app.<IP>.sslip.io ─► app:3000 (Next.js standalone, образ от GHCR, non-root)
+        │     ├─ /api/tickets, /api/track ─► http://n8n:5678/webhook/* (X-Webhook-Secret, вътрешна мрежа)
+        │     ├─ /api/photos ─► volume uploads (incoming/<uuid>.<ext>)
+        │     ├─ /api/auth/*, /api/staff/* ─► Postgres като fcd_app (собствени сесии, guard trigger)
+        │     └─ /api/staff/send, /api/staff/assistant ─► n8n webhooks
+        └─ n8n.<IP>.sslip.io ─► n8n:5678 (UI; webhook-ите искат Header Auth)
+  мрежа backend (без публични портове): Postgres 17 + pgvector  ◄─ app (fcd_app) · n8n (fcd_n8n / fcd_readonly / fcd_memory / n8n)
+  Portainer :9443 (само админ IP) · backup: pg_dump → /opt/fcd/backups (cron)
+n8n: WF-2 валидация → R1 → injection guard → снимка от диска (vision) → Sentiment → Text Classifier
+     → R6 → R2–R5 (Switch/Set) → AI Agent + PGVector tool (RAG) → R7/R8 → запис → Respond → WF-3
+     Gemini (LLM, vision, embeddings) · Gmail (отговори, Send and Wait одобрение, отчет, аларми)
 ```
 
 Правилата никога не ги решава LLM-ът: дните и сумата идват от `deliveries`, а R1–R8 са Switch/Set нодове с `rule_applied` и `status_reason` на всеки запис (`policy_version` = `v1.0-2026-12-13`). Подробно: ADR 0001–0006.
@@ -46,24 +73,16 @@ JSON файловете в `n8n/` са импортирани и тестван�
 
 ## Променливи и credentials (само имена)
 
-**Vercel (server-only):** `N8N_BASE_URL`, `N8N_WEBHOOK_SECRET` (Sensitive)
-**Vercel (публични, не са тайни):** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-**n8n Credentials:** Supabase API (service role), Google Gemini (PaLM) API, Gmail OAuth2, Header Auth `X-Webhook-Secret`, Postgres `fcd_readonly`, Postgres `fcd_memory`
+**Сървър `deploy/.env` (chmod 600):** `APP_HOST`, `N8N_HOST`, `GHCR_OWNER`, `APP_VERSION`, `BACKUP_DIR`, `POSTGRES_PASSWORD`, `N8N_DB_PASSWORD`, `FCD_N8N_PASSWORD`, `FCD_APP_PASSWORD`, `FCD_READONLY_PASSWORD`, `FCD_MEMORY_PASSWORD`, `N8N_ENCRYPTION_KEY`, `N8N_WEBHOOK_SECRET` (шаблон: [`deploy/env.example`](deploy/env.example))
+**App контейнер (от compose, само на сървъра):** `DATABASE_URL`, `N8N_BASE_URL`, `N8N_WEBHOOK_SECRET`, `UPLOAD_DIR`, `APP_ORIGIN`
+**n8n Credentials:** FCD Postgres data (`fcd_n8n`), FCD Postgres read-only (`fcd_readonly`), FCD Postgres memory (`fcd_memory`), FCD Gemini, FCD Gmail (OAuth2), FCD Webhook secret (Header Auth)
 
-Шаблон: [`.env.example`](.env.example). Стъпки: [`docs/n8n-setup.md`](docs/n8n-setup.md).
+Стъпки: [`docs/n8n-setup.md`](docs/n8n-setup.md) или автоматично с `deploy/n8n-bootstrap.sh`.
 
 ## Локално пускане
 
-```bash
-npm ci
-```
-```bash
-cp .env.example .env.local   # попълни 4-те променливи
-```
-```bash
-npm run dev
-```
-Отвори http://localhost:3000 (форма), `/track`, `/staff`. Проверки: `npm run lint`, `npm run build`, `python3 scripts/check_n8n.py n8n/`, `bash scripts/scan_secrets.sh .`.
+Целият стек локално (Docker): копирай `deploy/env.example` в `deploy/.env` (или `./deploy/make-env.sh 127.0.0.1`), после `cd deploy && docker compose up -d`. Само фронтендът: `npm ci && npm run dev` с `DATABASE_URL`, `N8N_BASE_URL`, `N8N_WEBHOOK_SECRET`, `UPLOAD_DIR`, `APP_ORIGIN` в средата.
+Проверки: `npm run lint`, `npx next typegen && npx tsc --noEmit`, `npm test`, `npm run build`, `python3 scripts/check_n8n.py n8n/`, `bash scripts/scan_secrets.sh .`.
 
 Тестовите сценарии (Приложение В + граници) са в [`test-data/cases.json`](test-data/cases.json):
 ```bash

@@ -25,3 +25,4 @@ __pycache__/
 
 # self-hosted
 deploy/backups/
+.uploads/
