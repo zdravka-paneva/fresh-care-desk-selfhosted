@@ -1,15 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
-import { supabaseBrowser } from "@/lib/client/supabase";
 import { postJson, type ApiError } from "@/lib/client/format";
 import { Button, inputCls } from "./ui";
 
 type Msg = { role: "user" | "assistant"; text: string; blocked?: boolean };
 const EXAMPLES = ["Колко компенсации дадохме тази седмица и за каква обща сума?", "Покажи всички High запитвания, които още са отворени", "Колко рекламации има по вид кутия днес?"];
 
-export default function AssistantChat({ session }: { session: Session }) {
+export default function AssistantChat() {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -21,9 +19,8 @@ export default function AssistantChat({ session }: { session: Session }) {
     if (!question || busy) return;
     setMsgs((m) => [...m, { role: "user", text: question }]);
     setText(""); setBusy(true);
-    const { data: s } = await supabaseBrowser().auth.getSession();
     const { data } = await postJson<{ ok: true; reply: string; blocked: boolean } | ApiError>(
-      "/api/staff/assistant", { session_id: sessionId, message: question }, s.session?.access_token ?? session.access_token);
+      "/api/staff/assistant", { session_id: sessionId, message: question });
     setBusy(false);
     setMsgs((m) => [...m, data.ok ? { role: "assistant", text: data.reply, blocked: data.blocked } : { role: "assistant", text: data.message, blocked: true }]);
     setTimeout(() => end.current?.scrollIntoView({ behavior: "smooth" }), 50);

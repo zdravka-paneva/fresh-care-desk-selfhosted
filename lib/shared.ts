@@ -39,7 +39,6 @@ export const TICKET_RE = /^FCD-\d{6}$/;
 export const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export const PHOTO_PATH_RE = /^incoming\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-export const PHOTO_BUCKET = "ticket-photos";
 
 export type Ticket = {
   id: string;
@@ -74,9 +73,6 @@ export type Ticket = {
   approval_comment: string | null;
   reply_sent_at: string | null;
 };
-
-export const TICKET_COLUMNS =
-  "id,ticket_number,created_at,updated_at,delivery_number,customer_name,customer_email,message,photo_path,photo_description,language,department,sentiment,sentiment_strength,sentiment_confidence,urgency,ai_summary,ai_draft_reply,final_reply,compensation_requested,compensation_eur,answer_found_in_kb,injection_detected,days_since_delivery,box_amount_eur,rule_applied,status,status_reason,handled_by,approval_comment,reply_sent_at";
 
 export const STATUS_BG: Record<Status, string> = {
   New: "Ново",

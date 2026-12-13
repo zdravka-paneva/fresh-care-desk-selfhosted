@@ -8,12 +8,12 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   let staff;
   try {
-    staff = await getStaff(req);
+    staff = await getStaff(req, { write: true });
   } catch {
     return errorResponse("INTERNAL");
   }
   if (staff === "unauthenticated") return errorResponse("UNAUTHORIZED");
-  if (!staff) return errorResponse("FORBIDDEN");
+  if (staff === "forbidden") return errorResponse("FORBIDDEN");
   let body: unknown;
   try {
     body = await readJson(req, 16_384);

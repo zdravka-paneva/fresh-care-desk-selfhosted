@@ -1,6 +1,6 @@
 """WF-2 Ticket Intake & Triage (the main flow)."""
 from n8nlib import (WF, IF, CODE, SET, WEBHOOK, RESPOND_STATIC, RESPOND_DYNAMIC, RESPOND_JSON, SB_GET, SB_INSERT,
-                    GEMINI, PARSER, CHAIN, EXEC_WF, ERR_JS, SUPABASE_URL, read_prompt, uid)
+                    GEMINI, PARSER, CHAIN, EXEC_WF, ERR_JS, read_prompt, uid)
 
 POLICY_VERSION = "v1.0-2026-12-13"
 
@@ -415,7 +415,7 @@ def build(root):
              "Errors: AI failures → `error_log` + ticket saved as Manual review; DB failures → `error_log` + 500.",
              (-1, -3.2), w=720, h=220, color=5)
     WEBHOOK(w, "Webhook", "fcd-intake", (0, 0))
-    SET(w, "Config", [("n8n_url", "", "string"), ("supabase_url", SUPABASE_URL, "string")], (1, 0))
+    SET(w, "Config", [("n8n_url", "", "string")], (1, 0))
     CODE(w, "Normalize input", NORMALIZE_JS, (2, 0))
     IF(w, "Valid input?", "={{ $json.valid }}", (3, 0))
     RESPOND_STATIC(w, "Respond 400 VALIDATION", 400, MSG_VALIDATION, (4, 1.2))
@@ -439,12 +439,12 @@ def build(root):
 
     # --- optional photo ---
     IF(w, "Has photo?", "={{ $('Normalize input').first().json.photo_path !== null }}", (13, 0))
-    w.add("Download photo", "n8n-nodes-base.httpRequest", 4.2, {
-        "authentication": "predefinedCredentialType", "nodeCredentialType": "supabaseApi", "method": "GET",
-        "url": "={{ $('Config').first().json.supabase_url }}/storage/v1/object/ticket-photos/{{ $('Normalize input').first().json.photo_path }}",
-        "options": {"response": {"response": {"responseFormat": "file", "outputPropertyName": "data"}},
-                    "timeout": 20000},
-    }, (14, -1.6), retryOnFail=True, maxTries=3, waitBetweenTries=1000, onError="continueErrorOutput")
+    # Self-hosted: the app stores photos on the shared volume `uploads` (mounted read-only in n8n at /data/uploads).
+    w.add("Download photo", "n8n-nodes-base.readWriteFile", 1, {
+        "operation": "read",
+        "fileSelector": "=/data/uploads/{{ $('Normalize input').first().json.photo_path }}",
+        "options": {"dataPropertyName": "data"},
+    }, (14, -1.6), retryOnFail=True, maxTries=2, waitBetweenTries=1000, onError="continueErrorOutput")
     CODE(w, "Check image bytes", CHECK_IMAGE_JS, (15, -1.6), onError="continueErrorOutput")
     CHAIN(w, "Photo analysis",
           "=Describe the attached photo for the customer-care team.\n<customer_message>{{ $('Regex prefilter').first().json.message_for_ai }}</customer_message>",
@@ -548,11 +548,11 @@ def build(root):
     }, (27.2, 1.2), retryOnFail=True, maxTries=2, waitBetweenTries=2000, onError="continueErrorOutput")
     GEMINI(w, "Gemini flash (agent)", "models/gemini-3.5-flash", (26.6, 3))
     PARSER(w, "Agent output", AGENT_SCHEMA, (27.4, 3))
-    w.add("freshbox_handbook", "@n8n/n8n-nodes-langchain.vectorStoreSupabase", 1.3, {
+    w.add("freshbox_handbook", "@n8n/n8n-nodes-langchain.vectorStorePGVector", 1.3, {
         "mode": "retrieve-as-tool", "toolName": "freshbox_handbook",
         "toolDescription": "Search the FreshBox customer-care handbook (delivery, subscription & profile, quality complaints and compensation, payments & invoices, FAQ, tone, contacts). Returns the most relevant handbook passages. Use it for every fact you write.",
-        "tableName": {"__rl": True, "value": "kb_documents", "mode": "list", "cachedResultName": "kb_documents"},
-        "topK": 4, "includeDocumentMetadata": True, "options": {"queryName": "match_kb_documents"},
+        "tableName": "kb_documents",
+        "topK": 4, "includeDocumentMetadata": True, "options": {"distanceStrategy": "cosine"},
     }, (28.2, 3))
     w.add("Gemini embeddings", "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini", 1,
           {"modelName": "models/gemini-embedding-001"}, (28.2, 4.4))

@@ -1,49 +1,52 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
-import { supabaseBrowser } from "@/lib/client/supabase";
+import { useCallback, useEffect, useState } from "react";
+import { postJson, type ApiError } from "@/lib/client/format";
 import { Alert, Brand, Button, Card, Field, inputCls } from "../_components/ui";
 import Dashboard from "../_components/dashboard";
 
-type Staff = { email: string; full_name: string; role: "agent" | "manager" } | null;
+type Staff = { email: string; full_name: string; role: "agent" | "manager" };
 
 export default function StaffPage() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [staffFor, setStaffFor] = useState<{ userId: string; staff: Staff } | null>(null);
+  const [staff, setStaff] = useState<Staff | null>(null);
   const [ready, setReady] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const sb = supabaseBrowser();
-    sb.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => sub.subscription.unsubscribe();
+  const loadMe = useCallback(async () => {
+    try {
+      const res = await fetch("/api/staff/me", { cache: "no-store" });
+      const j = (await res.json()) as { ok: boolean; staff?: Staff };
+      setStaff(j.ok && j.staff ? j.staff : null);
+    } catch {
+      setStaff(null);
+    }
+    setReady(true);
   }, []);
 
-  const userId = session?.user.id ?? null;
-  useEffect(() => {
-    if (!userId) return;
-    // RLS: a user can read only their own staff row; non-staff get nothing
-    supabaseBrowser().from("staff").select("email,full_name,role,active").eq("user_id", userId).maybeSingle()
-      .then(({ data }) => setStaffFor({ userId, staff: data && data.active ? { email: data.email, full_name: data.full_name, role: data.role } : null }));
-  }, [userId]);
-  const staff: Staff = staffFor && staffFor.userId === userId ? staffFor.staff : null;
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off session check on mount
+  useEffect(() => { loadMe(); }, [loadMe]);
 
   async function login(e: React.FormEvent) {
     e.preventDefault();
     setError(null); setBusy(true);
-    const { error } = await supabaseBrowser().auth.signInWithPassword({ email: email.trim(), password });
+    const { data } = await postJson<{ ok: true } | ApiError>("/api/auth/login", { email: email.trim(), password });
     setBusy(false);
-    if (error) setError("Грешен имейл или парола.");
+    if (!data.ok) { setError(data.code === "UNAUTHORIZED" ? "Грешен имейл или парола." : data.message); return; }
+    setPassword("");
+    await loadMe();
   }
 
+  const signOut = useCallback(async () => {
+    await postJson("/api/auth/logout", {});
+    setStaff(null);
+  }, []);
+
   if (!ready) return <div className="grid flex-1 place-items-center text-gray-400">Зареждане…</div>;
-  if (session) return <Dashboard session={session} staff={staff} onSignOut={() => supabaseBrowser().auth.signOut()} />;
+  if (staff) return <Dashboard staff={staff} onSignOut={signOut} />;
 
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 py-10">

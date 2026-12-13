@@ -3,7 +3,6 @@ import json
 import uuid
 
 NS = uuid.UUID("6f1c2a52-3c1e-4b8e-9a51-0f5c3a7d2b10")
-SUPABASE_URL = "https://adkeqghjrksdarjqypno.supabase.co"
 
 SETTINGS = {
     "executionOrder": "v1",
@@ -141,31 +140,44 @@ def RESPOND_JSON(w, name, pos):
                   "options": {"responseCode": 200}}, pos)
 
 
+# Self-hosted: every data node is an n8n Postgres node (credential "FCD Postgres data" = role fcd_n8n).
+PG_COND = {"eq": "equal", "gte": ">=", "lt": "<", "gt": ">", "lte": "<=", "neq": "!="}
+
+
+def _tbl(table):
+    return {"schema": {"__rl": True, "mode": "list", "value": "public"},
+            "table": {"__rl": True, "mode": "list", "value": table, "cachedResultName": table}}
+
+
 def SB_GET(w, name, table, key, value_expr, pos, limit=1, return_all=False, extra_conditions=None, **extra):
-    conds = [{"keyName": key, "condition": "eq", "keyValue": value_expr}] if key else []
-    conds += extra_conditions or []
-    params = {"operation": "getAll", "tableId": table}
+    conds = [{"column": key, "condition": "equal", "value": value_expr}] if key else []
+    conds += [{"column": c["keyName"], "condition": PG_COND[c["condition"]], "value": c["keyValue"]}
+              for c in (extra_conditions or [])]
+    params = {"operation": "select", **_tbl(table), "options": {}}
     if return_all:
         params["returnAll"] = True
     else:
         params["limit"] = limit
     if conds:
-        params["filters"] = {"conditions": conds}
+        params["where"] = {"values": conds}
     base = {"alwaysOutputData": True, "retryOnFail": True, "maxTries": 3, "waitBetweenTries": 1000}
     base.update(extra)
-    return w.add(name, "n8n-nodes-base.supabase", 1, params, pos, **base)
+    return w.add(name, "n8n-nodes-base.postgres", 2.6, params, pos, **base)
+
+
+def _cols(matching):
+    return {"mappingMode": "autoMapInputData", "value": {}, "matchingColumns": matching, "schema": [],
+            "attemptToConvertTypes": False, "convertFieldsToString": False}
 
 
 def SB_INSERT(w, name, table, pos, **extra):
-    return w.add(name, "n8n-nodes-base.supabase", 1,
-                 {"tableId": table, "dataToSend": "autoMapInputData"}, pos, **extra)
+    return w.add(name, "n8n-nodes-base.postgres", 2.6,
+                 {"operation": "insert", **_tbl(table), "columns": _cols([]), "options": {}}, pos, **extra)
 
 
 def SB_UPDATE_BY_ID(w, name, table, pos, **extra):
-    return w.add(name, "n8n-nodes-base.supabase", 1,
-                 {"operation": "update", "tableId": table,
-                  "filters": {"conditions": [{"keyName": "id", "condition": "eq", "keyValue": "={{ $json.id }}"}]},
-                  "dataToSend": "autoMapInputData"}, pos, **extra)
+    return w.add(name, "n8n-nodes-base.postgres", 2.6,
+                 {"operation": "update", **_tbl(table), "columns": _cols(["id"]), "options": {}}, pos, **extra)
 
 
 def GEMINI(w, name, model, pos):

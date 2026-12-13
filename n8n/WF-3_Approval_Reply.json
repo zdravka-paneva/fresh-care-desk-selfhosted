@@ -51,7 +51,7 @@
             {
               "id": "4317d202-7931-5f39-919e-9c412d7f148b",
               "name": "app_url",
-              "value": "https://CHANGE-ME.vercel.app",
+              "value": "https://app.CHANGE-ME.sslip.io",
               "type": "string"
             },
             {
@@ -76,23 +76,34 @@
     },
     {
       "parameters": {
-        "operation": "getAll",
-        "tableId": "tickets",
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tickets",
+          "cachedResultName": "tickets"
+        },
+        "options": {},
         "limit": 1,
-        "filters": {
-          "conditions": [
+        "where": {
+          "values": [
             {
-              "keyName": "id",
-              "condition": "eq",
-              "keyValue": "={{ $('When called by WF-2').first().json.ticket_id }}"
+              "column": "id",
+              "condition": "equal",
+              "value": "={{ $('When called by WF-2').first().json.ticket_id }}"
             }
           ]
         }
       },
       "id": "4fad5b1f-0037-5128-908c-ebef9f008e21",
       "name": "Get ticket",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         520,
         0
@@ -357,23 +368,34 @@
     },
     {
       "parameters": {
-        "operation": "getAll",
-        "tableId": "tickets",
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tickets",
+          "cachedResultName": "tickets"
+        },
+        "options": {},
         "limit": 1,
-        "filters": {
-          "conditions": [
+        "where": {
+          "values": [
             {
-              "keyName": "id",
-              "condition": "eq",
-              "keyValue": "={{ $('Approval message').first().json.id }}"
+              "column": "id",
+              "condition": "equal",
+              "value": "={{ $('Approval message').first().json.id }}"
             }
           ]
         }
       },
       "id": "68dcc647-17b2-5638-acca-71d3e444d321",
       "name": "Re-read ticket",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         2080,
         200
@@ -556,13 +578,32 @@
     },
     {
       "parameters": {
-        "tableId": "error_log",
-        "dataToSend": "autoMapInputData"
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "error_log",
+          "cachedResultName": "error_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
       },
       "id": "ec7ff4ac-29f4-55d0-88f4-60129690f287",
       "name": "Log approval timeout",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         3380,
         720
@@ -585,22 +626,33 @@
     {
       "parameters": {
         "operation": "update",
-        "tableId": "tickets",
-        "filters": {
-          "conditions": [
-            {
-              "keyName": "id",
-              "condition": "eq",
-              "keyValue": "={{ $json.id }}"
-            }
-          ]
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
         },
-        "dataToSend": "autoMapInputData"
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tickets",
+          "cachedResultName": "tickets"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
       },
       "id": "a966742a-2bad-588c-a73b-b7e482c4f7d3",
       "name": "Update ticket",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         3900,
         0
@@ -624,13 +676,32 @@
     },
     {
       "parameters": {
-        "tableId": "error_log",
-        "dataToSend": "autoMapInputData"
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "error_log",
+          "cachedResultName": "error_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
       },
       "id": "e749795d-3f25-5f54-abd6-5dadad4bc3cb",
       "name": "Log email error",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         2600,
         -400

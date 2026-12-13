@@ -1,0 +1,104 @@
+# Fresh Care Desk – self-hosted stack (no Vercel, no Supabase).
+# Only NGINX Proxy Manager publishes 80/443 to the internet. Its admin UI (81) is bound to 127.0.0.1
+# (reach it through an SSH tunnel). Portainer 9443 is allowed only from the admin IP by the DigitalOcean firewall.
+# Postgres and n8n have NO published ports. Secrets come from ./.env (chmod 600, never in git).
+name: fcd
+
+services:
+  proxy:
+    image: jc21/nginx-proxy-manager:2.17.1
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "127.0.0.1:81:81"
+    volumes:
+      - npm_data:/data
+      - npm_letsencrypt:/etc/letsencrypt
+    networks: [edge]
+
+  portainer:
+    image: portainer/portainer-ce:2.45.5
+    restart: unless-stopped
+    ports:
+      - "9443:9443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+
+  db:
+    image: pgvector/pgvector:0.8.7-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: postgres
+      FCD_N8N_PASSWORD: ${FCD_N8N_PASSWORD:?}
+      FCD_APP_PASSWORD: ${FCD_APP_PASSWORD:?}
+      FCD_READONLY_PASSWORD: ${FCD_READONLY_PASSWORD:?}
+      FCD_MEMORY_PASSWORD: ${FCD_MEMORY_PASSWORD:?}
+      N8N_DB_PASSWORD: ${N8N_DB_PASSWORD:?}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  n8n:
+    image: n8nio/n8n:2.41.6
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: db
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?}
+      N8N_HOST: ${N8N_HOST:?}
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${N8N_HOST}/
+      N8N_PROXY_HOPS: "1"
+      GENERIC_TIMEZONE: Europe/Sofia
+      TZ: Europe/Sofia
+      N8N_RESTRICT_FILE_ACCESS_TO: /data/uploads
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_RUNNERS_ENABLED: "true"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - uploads:/data/uploads:ro
+    networks: [edge, backend]
+
+  app:
+    image: ghcr.io/${GHCR_OWNER:?}/fresh-care-desk-selfhosted:${APP_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://fcd_app:${FCD_APP_PASSWORD}@db:5432/freshcare
+      N8N_BASE_URL: http://n8n:5678
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:?}
+      UPLOAD_DIR: /data/uploads
+      APP_ORIGIN: https://${APP_HOST:?}
+    volumes:
+      - uploads:/data/uploads
+    networks: [edge, backend]
+
+volumes:
+  npm_data:
+  npm_letsencrypt:
+  portainer_data:
+  db_data:
+  n8n_data:
+  uploads:
+
+networks:
+  edge:
+  backend:
+    internal: false

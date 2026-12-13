@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
-import { PHOTO_BUCKET, STAFF_SETTABLE_STATUSES, STATUS_BG, type Status, type Ticket } from "@/lib/shared";
-import { supabaseBrowser } from "@/lib/client/supabase";
+import { useState } from "react";
+import { STAFF_SETTABLE_STATUSES, STATUS_BG, type Status, type Ticket } from "@/lib/shared";
 import { fmtDateTime, fmtEur, postJson, type ApiError } from "@/lib/client/format";
 import { Alert, Button } from "./ui";
 import { DeptLabel, StatusBadge, UrgencyBadge } from "./badges";
@@ -17,39 +15,29 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export default function TicketDetail({ ticket, session, onClose }: { ticket: Ticket; session: Session; onClose: () => void }) {
-  const sb = supabaseBrowser();
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+export default function TicketDetail({ ticket, onClose, onChanged }: { ticket: Ticket; onClose: () => void; onChanged: () => void }) {
+  const photoUrl = ticket.photo_path ? `/api/staff/photo?path=${encodeURIComponent(ticket.photo_path)}` : null;
   const [statusDraft, setStatus] = useState<Status | null>(null);
   const status: Status = statusDraft ?? ticket.status;
   const [reply, setReply] = useState(ticket.final_reply ?? ticket.ai_draft_reply ?? "");
   const [busy, setBusy] = useState<"status" | "send" | null>(null);
   const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    if (ticket.photo_path) {
-      sb.storage.from(PHOTO_BUCKET).createSignedUrl(ticket.photo_path, 300).then(({ data }) => {
-        if (alive && data?.signedUrl) setPhotoUrl(data.signedUrl);
-      });
-    }
-    return () => { alive = false; };
-  }, [sb, ticket.photo_path]);
 
   async function saveStatus() {
     setBusy("status"); setMsg(null);
-    const { error } = await sb.from("tickets").update({ status }).eq("id", ticket.id);
+    const { data } = await postJson<{ ok: true } | ApiError>("/api/staff/status", { ticket_id: ticket.id, status });
+    const error = !data.ok;
     setBusy(null);
-    if (!error) setStatus(null);
+    if (!error) { setStatus(null); onChanged(); }
     setMsg(error ? { kind: "error", text: "Статусът не беше запазен (нямате права или връзката прекъсна)." } : { kind: "success", text: "Статусът е запазен." });
   }
 
   async function send() {
     setBusy("send"); setMsg(null);
-    const { data: s } = await sb.auth.getSession();
-    const token = s.session?.access_token ?? session.access_token;
-    const { data } = await postJson<{ ok: true } | ApiError>("/api/staff/send", { ticket_id: ticket.id, reply }, token);
+    const { data } = await postJson<{ ok: true } | ApiError>("/api/staff/send", { ticket_id: ticket.id, reply });
     setBusy(null);
+    if (data.ok) onChanged();
     setMsg(data.ok ? { kind: "success", text: "Отговорът е изпратен на клиента. Статус: Одобрено и изпратено." } : { kind: "error", text: data.message });
   }
 

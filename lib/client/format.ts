@@ -6,12 +6,12 @@ export const fmtDateTime = (iso: string | null | undefined) =>
 export const fmtEur = (v: number | string | null | undefined) =>
   v === null || v === undefined || v === "" ? "—" : `€${Number(v).toFixed(2)}`;
 
-export async function postJson<T>(url: string, body: unknown, token?: string): Promise<{ status: number; data: T }> {
+export async function postJson<T>(url: string, body: unknown): Promise<{ status: number; data: T }> {
   let res: Response;
   try {
     res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
   } catch {

@@ -1,0 +1,12 @@
+.git
+.next
+node_modules
+.env*
+!.env.example
+deploy
+docs
+n8n
+supabase
+test-data
+.gstack
+**/__pycache__

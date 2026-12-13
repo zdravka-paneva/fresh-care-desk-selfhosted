@@ -126,23 +126,34 @@
     },
     {
       "parameters": {
-        "operation": "getAll",
-        "tableId": "staff",
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "staff",
+          "cachedResultName": "staff"
+        },
+        "options": {},
         "limit": 1,
-        "filters": {
-          "conditions": [
+        "where": {
+          "values": [
             {
-              "keyName": "user_id",
-              "condition": "eq",
-              "keyValue": "={{ $json.staff_user_id }}"
+              "column": "id",
+              "condition": "equal",
+              "value": "={{ $json.staff_user_id }}"
             }
           ]
         }
       },
       "id": "ebd5d4ea-89d4-5a71-96e0-8e37778003a6",
       "name": "Find staff",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         1040,
         0
@@ -155,7 +166,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// n8n re-checks the staff member (the Vercel route already verified the JWT).\nconst n = $('Normalize input').first().json;\nconst s = $input.all().map((i) => i.json).find((r) => r && r.user_id === n.staff_user_id && r.active === true);\nreturn [{ json: { is_staff: !!s, staff_email: s?.email ?? null, role: s?.role ?? null } }];\n"
+        "jsCode": "// n8n re-checks the staff member (the Vercel route already verified the JWT).\nconst n = $('Normalize input').first().json;\nconst s = $input.all().map((i) => i.json).find((r) => r && r.id === n.staff_user_id && r.active === true);\nreturn [{ json: { is_staff: !!s, staff_email: s?.email ?? null, role: s?.role ?? null } }];\n"
       },
       "id": "cfe106a5-cc47-58a7-bd44-d1929436d9c2",
       "name": "Staff check",
@@ -219,23 +230,34 @@
     },
     {
       "parameters": {
-        "operation": "getAll",
-        "tableId": "tickets",
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tickets",
+          "cachedResultName": "tickets"
+        },
+        "options": {},
         "limit": 1,
-        "filters": {
-          "conditions": [
+        "where": {
+          "values": [
             {
-              "keyName": "id",
-              "condition": "eq",
-              "keyValue": "={{ $('Normalize input').first().json.ticket_id }}"
+              "column": "id",
+              "condition": "equal",
+              "value": "={{ $('Normalize input').first().json.ticket_id }}"
             }
           ]
         }
       },
       "id": "70b7a628-0a36-5f39-9820-234e8526acbd",
       "name": "Get ticket",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         1820,
         0
@@ -334,22 +356,33 @@
     {
       "parameters": {
         "operation": "update",
-        "tableId": "tickets",
-        "filters": {
-          "conditions": [
-            {
-              "keyName": "id",
-              "condition": "eq",
-              "keyValue": "={{ $json.id }}"
-            }
-          ]
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
         },
-        "dataToSend": "autoMapInputData"
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tickets",
+          "cachedResultName": "tickets"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
       },
       "id": "8b1838e9-7bdb-58a5-a1a5-63c735fcdfce",
       "name": "Update ticket",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         3120,
         0
@@ -447,13 +480,32 @@
     },
     {
       "parameters": {
-        "tableId": "error_log",
-        "dataToSend": "autoMapInputData"
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "error_log",
+          "cachedResultName": "error_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
       },
       "id": "df5bed7e-a6be-546e-8ce5-815cae38219f",
       "name": "Log error",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         3120,
         -520

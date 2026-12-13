@@ -81,13 +81,32 @@
     },
     {
       "parameters": {
-        "tableId": "error_log",
-        "dataToSend": "autoMapInputData"
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "error_log",
+          "cachedResultName": "error_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
       },
       "id": "f35086ed-520e-5e33-bcb6-7fd79baee113",
       "name": "Insert error_log",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         1040,
         -120

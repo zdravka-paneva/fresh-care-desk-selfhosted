@@ -1,6 +1,5 @@
 "use client";
-import { MAX_PHOTO_BYTES, PHOTO_BUCKET } from "@/lib/shared";
-import { supabaseBrowser } from "./supabase";
+import { MAX_PHOTO_BYTES } from "@/lib/shared";
 
 type Kind = { mime: "image/jpeg" | "image/png" | "image/webp"; ext: "jpg" | "png" | "webp" };
 
@@ -43,16 +42,15 @@ export async function checkPhoto(file: File): Promise<PhotoCheck> {
   return { ok: true };
 }
 
-/** Uploads straight to the PRIVATE bucket (anon may only INSERT into incoming/). Returns the storage path. */
+/** Uploads to our own API (/api/photos stores it on the server volume). Returns the stored path. */
 export async function uploadPhoto(file: File): Promise<string> {
   const blob = await shrink(file);
   const kind = await sniffImage(blob);
   if (!kind || blob.size > MAX_PHOTO_BYTES) throw new Error("INVALID_PHOTO");
-  const path = `incoming/${crypto.randomUUID()}.${kind.ext}`;
-  const { error } = await supabaseBrowser().storage.from(PHOTO_BUCKET).upload(path, blob, {
-    contentType: kind.mime,
-    upsert: false,
-  });
-  if (error) throw new Error("UPLOAD_FAILED");
-  return path;
+  const form = new FormData();
+  form.append("photo", new File([blob], `photo.${kind.ext}`, { type: kind.mime }));
+  const res = await fetch("/api/photos", { method: "POST", body: form });
+  const data = (await res.json().catch(() => null)) as { ok?: boolean; path?: string } | null;
+  if (!res.ok || !data?.ok || !data.path) throw new Error("UPLOAD_FAILED");
+  return data.path;
 }

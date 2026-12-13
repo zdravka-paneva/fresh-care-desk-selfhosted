@@ -1,24 +1,24 @@
-# Fresh Care Desk (PoC)
+# Fresh Care Desk – self-hosted (bonus "Пълен продукт")
+
+Separate copy of the task-1 solution. NEVER touch the task-1 repo, Vercel project, Supabase project or the old n8n server.
 
 EAIA exam project (FreshBox customer care). Assignment: `docs/assignment.md`. Plan (reference for all work): `docs/implementation-plan.md`. Decisions: `docs/adr/`.
 
 ## Stack
-Next.js (App Router, TS, Tailwind) on Vercel (fra1) · n8n backend · Supabase (Postgres + pgvector, Auth, Storage, Realtime) · Google Gemini · Gmail
+One VPS (DigitalOcean, EU) · docker compose in `deploy/`: NGINX Proxy Manager (only published ports) · Next.js standalone app (GHCR image) · n8n · Postgres 17 + pgvector · Portainer · Google Gemini · Gmail
 
 ## Hard rules
-- Public pages call ONLY `/api/*`. The single direct Supabase call from public pages is the photo upload to the private bucket `ticket-photos` (anon: INSERT only, path `incoming/<uuid>.<ext>`).
-- Staff dashboard uses supabase-js with the publishable key + the staff session. All reads go through RLS (`app_private.is_staff()` / `app_private.is_manager()`, schema not exposed to the API).
-- n8n URL and `N8N_WEBHOOK_SECRET` are server-only env vars. Never `NEXT_PUBLIC_` for secrets. Never read `.env*` files.
-- Supabase service role key lives ONLY in n8n Credentials.
-- DB schema changes only via Supabase MCP `apply_migration`; mirror each migration in `supabase/migrations/`. No handwritten SQL.
+- Browser talks only to the app (`/api/*`). n8n and Postgres are never exposed; app -> n8n over the internal network with `X-Webhook-Secret`.
+- Staff auth is our own: scrypt hashes in `staff`, sessions in `staff_sessions` (only sha256 of the token), httpOnly SameSite=strict cookie `fcd_session`, Origin check on every write.
+- Least-privilege DB roles: `fcd_app` (app), `fcd_n8n` (data owner, used by n8n), `fcd_readonly` (assistant SQL tool), `fcd_memory` (chat memory), `n8n` (n8n's own DB). Schema: `deploy/db/init/sql/schema.sql`.
+- Photos live on the `uploads` volume (`incoming/<uuid>.<ext>`), uploaded via `/api/photos` (magic bytes, 5 MB), read by staff via `/api/staff/photo`, read-only for n8n.
+- Secrets only in the server `.env` (chmod 600), n8n Credentials or GitHub Secrets. Never `NEXT_PUBLIC_`. Never read `.env*` files.
 - Policy (R1–R8) is decided by n8n Switch/Set/Code nodes from `deliveries` values, never by the LLM and never from customer text.
-- Validate every input with zod on the server. Mobile-first UI. UI text in Bulgarian.
-- Render AI/customer text as plain text (no dangerouslySetInnerHTML).
-- Small commits after every working step.
+- Validate every input with zod on the server. Mobile-first UI. UI text in Bulgarian. Render AI/customer text as plain text.
+- CI: actions pinned to SHAs; release = image on GHCR; deploy manually in Portainer.
 
-## Env vars
-Server-only: `N8N_BASE_URL`, `N8N_WEBHOOK_SECRET`
-Public (not secrets): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+## Env vars (app container)
+`DATABASE_URL`, `N8N_BASE_URL`, `N8N_WEBHOOK_SECRET`, `UPLOAD_DIR`, `APP_ORIGIN` (all server-only, set by docker compose)
 
 ## API contract
 POST /api/tickets (application/json)
@@ -35,11 +35,11 @@ POST /api/track (application/json) {ticket_number: /^FCD-\d{6}$/, email}
   200 {ok:true, ticket:{ticket_number, created_at, status, status_label, reply: string|null}}
   404 {ok:false, code:"NOT_FOUND"} (same for wrong email – no enumeration)
 
-POST /api/staff/send (application/json, Authorization: Bearer <staff JWT>) {ticket_id: uuid, reply: 10..3000}
+POST /api/staff/send (application/json, staff session cookie) {ticket_id: uuid, reply: 10..3000}
   -> n8n POST /webhook/fcd-send {ticket_id, reply, staff_user_id}
   200 {ok:true, status:"Approved & sent"}   codes: UNAUTHORIZED(401), FORBIDDEN(403), VALIDATION, CONFLICT(409), INTERNAL
 
-POST /api/staff/assistant (Authorization: Bearer <manager JWT>) {session_id: uuid v4, message: 1..2000}
+POST /api/staff/assistant (manager session cookie) {session_id: uuid v4, message: 1..2000}
   -> n8n POST /webhook/fcd-assistant {session_id, message, staff_user_id}
   200 {ok:true, reply: string, blocked: boolean}   codes: UNAUTHORIZED, FORBIDDEN (not manager), VALIDATION, INTERNAL
 
@@ -52,4 +52,4 @@ rule_applied: R2 | R3 | R4 | R5 | R6 | R7 | R8 | INJ | ERR
 staff.role: agent | manager
 
 ## Repo layout
-app/ (UI + app/api/*) · lib/ · supabase/migrations/ · n8n/ · prompts/ · docs/ (+ adr/) · scripts/ · test-data/
+app/ (UI + app/api/*) · lib/ · deploy/ (compose, cloud-init, DB init, backup) · n8n/ · prompts/ · docs/ (+ adr/) · scripts/ · test-data/

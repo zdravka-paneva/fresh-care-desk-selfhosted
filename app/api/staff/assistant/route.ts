@@ -9,12 +9,12 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   let staff;
   try {
-    staff = await getStaff(req);
+    staff = await getStaff(req, { write: true });
   } catch {
     return errorResponse("INTERNAL");
   }
   if (staff === "unauthenticated") return errorResponse("UNAUTHORIZED");
-  if (!staff || staff.role !== "manager") return errorResponse("FORBIDDEN", "Асистентът е достъпен само за мениджъри.");
+  if (staff === "forbidden" || staff.role !== "manager") return errorResponse("FORBIDDEN", "Асистентът е достъпен само за мениджъри.");
   if (rateLimited(`assistant:${staff.userId}:${clientIp(req)}`, 20)) return errorResponse("RATE_LIMITED");
   let body: unknown;
   try {

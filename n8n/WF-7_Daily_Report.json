@@ -66,7 +66,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// \"Yesterday\" in Europe/Sofia, as UTC ISO strings for the Supabase filter\nconst today = $now.setZone('Europe/Sofia').startOf('day');\nconst start = today.minus({ days: 1 });\nreturn [{ json: { day: start.toISODate(), from: start.toUTC().toISO(), to: today.toUTC().toISO() } }];\n"
+        "jsCode": "// \"Yesterday\" in Europe/Sofia, as UTC ISO strings for the Postgres filter\nconst today = $now.setZone('Europe/Sofia').startOf('day');\nconst start = today.minus({ days: 1 });\nreturn [{ json: { day: start.toISODate(), from: start.toUTC().toISO(), to: today.toUTC().toISO() } }];\n"
       },
       "id": "0eba0dcf-9544-5af0-80e6-2301ee4078d5",
       "name": "Yesterday range",
@@ -79,28 +79,39 @@
     },
     {
       "parameters": {
-        "operation": "getAll",
-        "tableId": "tickets",
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tickets",
+          "cachedResultName": "tickets"
+        },
+        "options": {},
         "returnAll": true,
-        "filters": {
-          "conditions": [
+        "where": {
+          "values": [
             {
-              "keyName": "created_at",
-              "condition": "gte",
-              "keyValue": "={{ $json.from }}"
+              "column": "created_at",
+              "condition": ">=",
+              "value": "={{ $json.from }}"
             },
             {
-              "keyName": "created_at",
-              "condition": "lt",
-              "keyValue": "={{ $json.to }}"
+              "column": "created_at",
+              "condition": "<",
+              "value": "={{ $json.to }}"
             }
           ]
         }
       },
       "id": "b42c4635-453f-5783-9f96-ef87d3a8dfa6",
       "name": "Yesterday tickets",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         780,
         0
@@ -112,14 +123,25 @@
     },
     {
       "parameters": {
-        "operation": "getAll",
-        "tableId": "deliveries",
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "deliveries",
+          "cachedResultName": "deliveries"
+        },
+        "options": {},
         "returnAll": true
       },
       "id": "65d1d076-d43c-578f-b543-240628bb5d08",
       "name": "All deliveries",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         1040,
         0

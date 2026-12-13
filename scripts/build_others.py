@@ -1,7 +1,7 @@
 """WF-1, WF-3, WF-4, WF-5, WF-6, WF-7, WF-9."""
 import json
 from n8nlib import (WF, IF, CODE, SET, WEBHOOK, RESPOND_STATIC, RESPOND_DYNAMIC, RESPOND_JSON, SB_GET, SB_INSERT,
-                    SB_UPDATE_BY_ID, GEMINI, PARSER, CHAIN, GMAIL_SEND, ERR_JS, SUPABASE_URL, read_prompt, uid)
+                    SB_UPDATE_BY_ID, GEMINI, PARSER, CHAIN, GMAIL_SEND, ERR_JS, read_prompt, uid)
 
 HANDBOOK = [
     ("1. Работно време и контакти",
@@ -40,9 +40,10 @@ def wf1(root):
              "**No duplicates:** first deletes every row with `metadata.source = freshbox-handbook`, then inserts again.\n"
              "Run manually after import (and after every handbook change).", (-1, -2.2), w=620, h=180, color=5)
     w.add("Run ingest", "n8n-nodes-base.manualTrigger", 1, {}, (0, 0))
-    w.add("Delete old handbook chunks", "n8n-nodes-base.supabase", 1, {
-        "operation": "delete", "tableId": "kb_documents", "filterType": "string",
-        "filterString": "metadata->>source=eq.freshbox-handbook",
+    w.add("Delete old handbook chunks", "n8n-nodes-base.postgres", 2.6, {
+        "operation": "executeQuery",
+        "query": "delete from kb_documents where metadata->>'source' = 'freshbox-handbook'",
+        "options": {},
     }, (1, 0), alwaysOutputData=True, executeOnce=True, retryOnFail=True, maxTries=3, waitBetweenTries=1000)
     js = ("// Appendix A of the assignment, one item per handbook section (verbatim).\n"
           f"const SECTIONS = {json.dumps([{'section': s, 'text': t} for s, t in HANDBOOK], ensure_ascii=False, indent=1)};\n"
@@ -52,10 +53,10 @@ def wf1(root):
     IF(w, "Has sections?", "={{ $input.all().length > 0 && !!$json.content }}", (3, 0))
     w.add("Stop: empty handbook", "n8n-nodes-base.stopAndError", 1,
           {"errorMessage": "Наръчникът е празен – няма какво да се зареди в kb_documents."}, (4, 1.2))
-    w.add("Insert into kb_documents", "@n8n/n8n-nodes-langchain.vectorStoreSupabase", 1.3, {
+    w.add("Insert into kb_documents", "@n8n/n8n-nodes-langchain.vectorStorePGVector", 1.3, {
         "mode": "insert",
-        "tableName": {"__rl": True, "value": "kb_documents", "mode": "list", "cachedResultName": "kb_documents"},
-        "options": {"queryName": "match_kb_documents"},
+        "tableName": "kb_documents",
+        "options": {"distanceStrategy": "cosine"},
     }, (4, 0), retryOnFail=True, maxTries=3, waitBetweenTries=3000)
     w.add("Gemini embeddings", "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini", 1,
           {"modelName": "models/gemini-embedding-001"}, (3.6, 1.4))
@@ -224,7 +225,7 @@ def wf3(root):
     w.add("When called by WF-2", "n8n-nodes-base.executeWorkflowTrigger", 1.1,
           {"inputSource": "workflowInputs", "workflowInputs": {"values": [{"name": "ticket_id"}]}}, (0, 0))
     SET(w, "Config", [("approver_email", "CHANGE_ME_approver@example.com", "string"),
-                      ("app_url", "https://CHANGE-ME.vercel.app", "string"), ("n8n_url", "", "string")], (1, 0))
+                      ("app_url", "https://app.CHANGE-ME.sslip.io", "string"), ("n8n_url", "", "string")], (1, 0))
     SB_GET(w, "Get ticket", "tickets", "id", "={{ $('When called by WF-2').first().json.ticket_id }}", (2, 0))
     CODE(w, "Ticket", TICKET_JS, (3, 0))
     IF(w, "Found?", "={{ $json.found }}", (4, 0))
@@ -373,7 +374,7 @@ return [{ json: { valid, ticket_id, staff_user_id, reply } }];
 STAFF_CHECK_JS = r"""
 // n8n re-checks the staff member (the Vercel route already verified the JWT).
 const n = $('Normalize input').first().json;
-const s = $input.all().map((i) => i.json).find((r) => r && r.user_id === n.staff_user_id && r.active === true);
+const s = $input.all().map((i) => i.json).find((r) => r && r.id === n.staff_user_id && r.active === true);
 return [{ json: { is_staff: !!s, staff_email: s?.email ?? null, role: s?.role ?? null } }];
 """
 
@@ -415,7 +416,7 @@ def wf5(root):
     IF(w, "Valid input?", "={{ $json.valid }}", (3, 0))
     RESPOND_STATIC(w, "Respond 400", 400, {"ok": False, "code": "VALIDATION",
                                           "message": "Отговорът трябва да е между 10 и 3000 знака."}, (4, 1.2))
-    SB_GET(w, "Find staff", "staff", "user_id", "={{ $json.staff_user_id }}", (4, 0), onError="continueErrorOutput")
+    SB_GET(w, "Find staff", "staff", "id", "={{ $json.staff_user_id }}", (4, 0), onError="continueErrorOutput")
     CODE(w, "Staff check", STAFF_CHECK_JS, (5, 0))
     IF(w, "Is staff?", "={{ $json.is_staff }}", (6, 0))
     RESPOND_STATIC(w, "Respond 403", 403, {"ok": False, "code": "FORBIDDEN", "message": "Нямате достъп."}, (7, 1.2))
@@ -467,7 +468,7 @@ return [{ json: { valid, session_id, staff_user_id, message, message_for_ai: mes
 
 ASSIST_ROLE_JS = r"""
 const n = $('Normalize input').first().json;
-const s = $input.all().map((i) => i.json).find((r) => r && r.user_id === n.staff_user_id && r.active === true);
+const s = $input.all().map((i) => i.json).find((r) => r && r.id === n.staff_user_id && r.active === true);
 return [{ json: { is_manager: !!s && s.role === 'manager', staff_email: s?.email ?? null } }];
 """
 
@@ -515,7 +516,7 @@ def wf6(root):
     CODE(w, "Normalize input", ASSIST_NORMALIZE_JS, (2, 0))
     IF(w, "Valid input?", "={{ $json.valid }}", (3, 0))
     RESPOND_STATIC(w, "Respond 400", 400, {"ok": False, "code": "VALIDATION", "message": "Невалидно съобщение."}, (4, 1.2))
-    SB_GET(w, "Find staff", "staff", "user_id", "={{ $json.staff_user_id }}", (4, 0), onError="continueErrorOutput")
+    SB_GET(w, "Find staff", "staff", "id", "={{ $json.staff_user_id }}", (4, 0), onError="continueErrorOutput")
     CODE(w, "Role check", ASSIST_ROLE_JS, (5, 0))
     IF(w, "Is manager?", "={{ $json.is_manager }}", (6, 0))
     RESPOND_STATIC(w, "Respond 403", 403, {"ok": False, "code": "FORBIDDEN",
@@ -552,11 +553,11 @@ def wf6(root):
         "operation": "executeQuery",
         "query": "={{ $fromAI('sql_query', 'One read-only PostgreSQL SELECT with explicit columns; LIMIT 50 for lists', 'string') }}",
         "options": {}}, (12.8, 2.8))
-    w.add("freshbox_handbook", "@n8n/n8n-nodes-langchain.vectorStoreSupabase", 1.3, {
+    w.add("freshbox_handbook", "@n8n/n8n-nodes-langchain.vectorStorePGVector", 1.3, {
         "mode": "retrieve-as-tool", "toolName": "freshbox_handbook",
         "toolDescription": "Search the FreshBox customer-care handbook for policy questions (deadlines, compensation rules, delivery, subscription).",
-        "tableName": {"__rl": True, "value": "kb_documents", "mode": "list", "cachedResultName": "kb_documents"},
-        "topK": 3, "includeDocumentMetadata": True, "options": {"queryName": "match_kb_documents"}}, (13.4, 2.8))
+        "tableName": "kb_documents",
+        "topK": 3, "includeDocumentMetadata": True, "options": {"distanceStrategy": "cosine"}}, (13.4, 2.8))
     w.add("Gemini embeddings", "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini", 1,
           {"modelName": "models/gemini-embedding-001"}, (13.4, 4.2))
     CODE(w, "Build reply", "const r = $json.output; if (typeof r !== 'string' || !r.trim()) throw new Error('Agent returned an empty answer');\nreturn [{ json: { ok: true, blocked: false, reply: r.trim().slice(0, 4000) } }];",
@@ -596,7 +597,7 @@ def wf6(root):
 
 # ======================================================================================
 RANGE_JS = r"""
-// "Yesterday" in Europe/Sofia, as UTC ISO strings for the Supabase filter
+// "Yesterday" in Europe/Sofia, as UTC ISO strings for the Postgres filter
 const today = $now.setZone('Europe/Sofia').startOf('day');
 const start = today.minus({ days: 1 });
 return [{ json: { day: start.toISODate(), from: start.toUTC().toISO(), to: today.toUTC().toISO() } }];
