@@ -4,7 +4,7 @@
 
 - **Live (HTTPS, собствен сървър):** https://app.165-227-235-183.sslip.io · служители: `/staff` · n8n: https://n8n.165-227-235-183.sslip.io (тестови акаунти – в имейла за предаване, не в репото)
 - Това е отделно копие на решението на задача 1 (https://github.com/zdravka-paneva/fresh-care-desk), пренесено изцяло на собствен VPS: без Vercel и без Supabase. Задача 1 не е променяна.
-- **Условие:** [`docs/assignment.md`](docs/assignment.md) · **План:** [`docs/implementation-plan.md`](docs/implementation-plan.md) · **Решения:** [`docs/adr/`](docs/adr) · **n8n настройка:** [`docs/n8n-setup.md`](docs/n8n-setup.md) · **Тестове:** [`docs/test-results.md`](docs/test-results.md) (17/17 на живо)
+- **Условие:** [`docs/assignment.md`](docs/assignment.md) · **План:** [`docs/implementation-plan.md`](docs/implementation-plan.md) · **Решения:** [`docs/adr/`](docs/adr) · **n8n настройка:** [`docs/n8n-setup.md`](docs/n8n-setup.md) · **Тестове:** [`docs/test-results.md`](docs/test-results.md) (16/16 на живо на собствения сървър)
 
 ## Бонус „Пълен продукт“: какво и къде
 

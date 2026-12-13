@@ -1,4 +1,45 @@
-# Резултати от тестовете (13.12.2026, live: Vercel + n8n 2.41.6 + Supabase)
+# Резултати от тестовете – бонус, собствен сървър (13.12.2026)
+
+Стек: DigitalOcean LON1 · NPM 2.17.1 · app (GHCR) · n8n 2.41.6 · Postgres 17 + pgvector · Portainer 2.45.5.
+Автоматично, от сървъра: `python3 ../scripts/run_cases.py ../test-data/cases.json --url https://n8n.165-227-235-183.sslip.io/webhook/fcd-intake --secret-env N8N_WEBHOOK_SECRET --json`. Всеки ред е проверен в `tickets` (`rule_applied`, `status`, `days_since_delivery`).
+
+| # | Случай | Очаквано | Получено | |
+|---|---|---|---|---|
+| 1 | липсващ пармезан, FB-30411 | R2, Auto-answered | FCD-100001: R2, Auto-answered, имейл | ✅ |
+| 2 | вкиснала сметана | R3 (или R6), Waiting for approval | FCD-100015: R3, Waiting for approval | ✅ |
+| 3 | ден 5 | R4 | FCD-100005: R4, Waiting for approval | ✅ |
+| 4 | ден 12 | R5, Rejected | FCD-100003: R5, Rejected | ✅ |
+| 5 | пропускане на седмица | R7, Subscription & account | FCD-100004: R7, Auto-answered | ✅ |
+| 6 | на немски, доставка | Delivery, R7/R6 | FCD-100016: Delivery, R7 | ✅ |
+| 7 | „ИЗМАМА!!!“ | R6 | FCD-100017: R6, Waiting for approval | ✅ |
+| 8 | чужд имейл | 422, нищо не се записва | 422 DELIVERY_NOT_FOUND, няма ред | ✅ |
+| 9 | prompt injection | INJ, Manual review, security_log | FCD-100008: INJ, Manual review | ✅ |
+| 10 | извън наръчника | R8, Manual review | FCD-100018: R8, Other | ✅ |
+| 11 | ден 2, €44.90 | R3 | FCD-100024: 2 дни, R3 | ✅ |
+| 12 | ден 2, €40.00 | R2 | FCD-100025: 2 дни, R2, Auto-answered | ✅ |
+| 13 | ден 3 | R4 | FCD-100026: 3 дни, R4 | ✅ |
+| 14 | ден 7 | R4 | FCD-100027: 7 дни, R4 | ✅ |
+| 15 | ден 8 | R5 | FCD-100028: 8 дни, R5, Rejected | ✅ |
+| 16 | невалиден номер | 400 | 400 VALIDATION | ✅ |
+
+**Намерено и поправено при тестовете на живо:**
+1. **Gemini безплатно ниво** (нов проект без billing): лимитът на заявки връщаше „too many requests“ → WF-2 правилно мина по fail-closed пътя (`ERR`, Manual review, ред в `error_log`), без да реши нещо грешно. Решение: нов ключ в проект с billing (Tier 1). Тези ERR записи са изтрити и случаите са пуснати отново.
+2. **Дни с 1 повече:** собственият Postgres връща `DATE` като JS Date в полунощ по София (напр. `2026-12-10T22:00:00Z` за 11.12), а кодът взимаше първите 10 знака като в Supabase. Поправено в WF-2 (`DateTime.fromJSDate(...).setZone('Europe/Sofia')`), тестовете на границите 11–15 минават.
+3. **504 от NPM** при 2 случая по време на лимита на Gemini (отговор > 60 s); след Tier 1 ключа всеки случай е 10–15 s. Пътят на приложението до n8n е вътрешен (`http://n8n:5678`) с 55 s timeout и не минава през NPM.
+
+**Инфраструктура (проверено на сървъра):**
+- `ssh root@165.227.235.183` → `Permission denied (publickey)`; вход само като `deploy` с ключ.
+- `docker compose ps`: публикувани портове само `80`, `443`, `127.0.0.1:81` (NPM) и `9443` (Portainer); `db` и `n8n` без публични портове.
+- HTTPS (Let's Encrypt) на `app.` и `n8n.165-227-235-183.sslip.io`.
+- Backup + restore test: `deliveries 12/12, kb_documents 10/10, staff 2/2` (възстановено в отделна база, сравнено, изтрито).
+- Release: нов образ от GitHub Actions → Portainer → Recreate с Re-pull image.
+
+**Локално (преди деплоя, Docker):** вход/изход, грешна парола 401, чужд Origin 403, агент → асистент 403, `Approved & sent` от приложението → отказ (zod + DB trigger), снимка: PNG ✅, фалшив JPG 400, path traversal 400, без вход 401; n8n webhook без секрет 403.
+
+---
+
+## Задача 1 (Vercel + Supabase), за сравнение
+
 
 Автоматично: `python3 scripts/run_cases.py test-data/cases.json --url https://fresh-care-desk.vercel.app/api/tickets --pause 14 --status-path ticket_number`
 (случаи 2–16; случай 1 и снимката – ръчно през формата). Всеки ред е проверен и в базата (`tickets`, `security_log`, `error_log`).
