@@ -163,7 +163,9 @@ if (n.photo_path) {
 }
 // Day 0 = delivery day; submit date in Europe/Sofia (ADR 0002)
 const submit = DateTime.fromISO(n.submit_date, { zone: 'Europe/Sofia' }).startOf('day');
-const delivered = DateTime.fromISO(String(d.delivery_date).slice(0, 10), { zone: 'Europe/Sofia' }).startOf('day');
+// Postgres returns DATE as a JS Date at local midnight (e.g. 2026-12-10T22:00:00Z for 11 Dec in Sofia); a plain
+// 'YYYY-MM-DD' string also works: both are converted to the calendar day in Europe/Sofia.
+const delivered = DateTime.fromJSDate(new Date(d.delivery_date)).setZone('Europe/Sofia').startOf('day');
 const days_since_delivery = Math.round(submit.diff(delivered, 'days').days);
 const box_amount_eur = Math.round(Number(d.amount_eur) * 100) / 100;
 const photo_injection = !!(photo && photo.text_instructions_present === true);
@@ -537,7 +539,7 @@ def build(root):
     agent_text = (
         "=Customer first name: {{ $('Context').first().json.first_name }}\n"
         "reply_mode: {{ $json.reply_mode }}\n"
-        "Box: {{ $('Context').first().json.delivery.box_label }}; delivery date {{ String($('Context').first().json.delivery.delivery_date).slice(0,10) }}; "
+        "Box: {{ $('Context').first().json.delivery.box_label }}; delivery date {{ DateTime.fromJSDate(new Date($('Context').first().json.delivery.delivery_date)).setZone('Europe/Sofia').toISODate() }}; "
         "days since delivery: {{ $('Context').first().json.days_since_delivery }}; delivery status: {{ $('Context').first().json.delivery.delivery_status }}\n"
         "<customer_message>{{ $('Context').first().json.message_for_ai }}</customer_message>\n"
         "<photo_description>{{ $('Context').first().json.photo_for_ai || 'no photo' }}</photo_description>"

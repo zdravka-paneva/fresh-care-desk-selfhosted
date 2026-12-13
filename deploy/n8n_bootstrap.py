@@ -18,7 +18,8 @@ C = {  # fixed credential ids
 }
 pg = lambda user, pw: {"host": "db", "database": "freshcare", "user": user, "password": E[pw],
                        "port": 5432, "ssl": "disable", "allowUnauthorizedCerts": False, "sshTunnel": False}
-data = {
+WF_ONLY = E.get("WF_ONLY") == "1"   # re-import workflows only (credentials already in n8n)
+data = {} if WF_ONLY else {
     "data": pg("fcd_n8n", "FCD_N8N_PASSWORD"),
     "ro": pg("fcd_readonly", "FCD_READONLY_PASSWORD"),
     "mem": pg("fcd_memory", "FCD_MEMORY_PASSWORD"),
@@ -26,9 +27,10 @@ data = {
     "gem": {"host": "https://generativelanguage.googleapis.com", "apiKey": E["GEMINI_API_KEY"]},
     "gmail": {"clientId": E["GMAIL_CLIENT_ID"], "clientSecret": E["GMAIL_CLIENT_SECRET"]},
 }
-creds = [{"id": i, "name": n, "type": t, "data": data[k]} for k, (i, n, t) in C.items()]
-fd = os.open(out / "creds.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-with os.fdopen(fd, "w") as f: json.dump(creds, f)
+creds = [] if WF_ONLY else [{"id": i, "name": n, "type": t, "data": data[k]} for k, (i, n, t) in C.items()]
+if not WF_ONLY:
+    fd = os.open(out / "creds.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f: json.dump(creds, f)
 
 ref = lambda k: {"id": C[k][0], "name": C[k][1]}
 WF_IDS = {"WF-1": "fcdWf1KbIngest00", "WF-2": "fcdWf2Intake0000", "WF-3": "fcdWf3Approval00",
