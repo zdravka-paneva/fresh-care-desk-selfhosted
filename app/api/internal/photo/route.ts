@@ -16,10 +16,10 @@ function secretOk(given: string | null) {
 /**
  * Internal only: n8n (docker network `edge`, http://app:3000) reads a customer photo for the vision step.
  * Requires X-Webhook-Secret and refuses anything that came through the reverse proxy (NPM always sets
- * X-Real-IP / X-Forwarded-For), so the route is not usable from the internet even with the secret.
+ * X-Real-IP; X-Forwarded-For is not usable here because Next.js adds it to every request itself).
  */
 export async function GET(req: Request) {
-  if (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")) return notFound();
+  if (req.headers.get("x-real-ip")) return notFound();
   if (!secretOk(req.headers.get("x-webhook-secret"))) return notFound();
   const p = new URL(req.url).searchParams.get("path") ?? "";
   if (!PHOTO_PATH_RE.test(p)) return notFound();
