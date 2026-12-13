@@ -427,16 +427,23 @@
     },
     {
       "parameters": {
-        "operation": "read",
-        "fileSelector": "=/data/uploads/{{ $('Normalize input').first().json.photo_path }}",
+        "url": "=http://app:3000/api/internal/photo?path={{ encodeURIComponent($('Normalize input').first().json.photo_path) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "options": {
-          "dataPropertyName": "data"
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 15000
         }
       },
       "id": "813e484c-9a96-5577-9ae2-b3052707e91d",
       "name": "Download photo",
-      "type": "n8n-nodes-base.readWriteFile",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
         3640,
         -320

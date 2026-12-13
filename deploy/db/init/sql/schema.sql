@@ -162,7 +162,7 @@ grant select (delivery_number, box_type, recipes_count, portions, box_label, del
 
 -- fcd_memory: chat history of the manager's agent
 create schema agent_memory;
-grant usage on schema agent_memory to fcd_memory;
+grant usage, create on schema agent_memory to fcd_memory;  -- Postgres Chat Memory runs CREATE TABLE IF NOT EXISTS
 create table agent_memory.n8n_chat_histories (
   id         serial primary key,
   session_id varchar(255) not null,

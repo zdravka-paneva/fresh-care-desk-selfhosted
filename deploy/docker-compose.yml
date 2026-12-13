@@ -68,12 +68,10 @@ services:
       N8N_LISTEN_ADDRESS: 0.0.0.0
       GENERIC_TIMEZONE: Europe/Sofia
       TZ: Europe/Sofia
-      N8N_RESTRICT_FILE_ACCESS_TO: /data/uploads
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_RUNNERS_ENABLED: "true"
     volumes:
       - n8n_data:/home/node/.n8n
-      - uploads:/data/uploads:ro
     networks: [edge, backend]
 
   app:

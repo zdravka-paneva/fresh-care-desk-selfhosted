@@ -55,7 +55,8 @@ for f in sorted(src.glob("WF-*.json")):
             n["credentials"] = {"googlePalmApi": ref("gem")}
         elif t == "n8n-nodes-base.gmail":
             n["credentials"] = {"gmailOAuth2": ref("gmail")}
-        elif t == "n8n-nodes-base.webhook" and p.get("authentication") == "headerAuth":
+        elif (t == "n8n-nodes-base.webhook" and p.get("authentication") == "headerAuth") or \
+             (t == "n8n-nodes-base.httpRequest" and p.get("genericAuthType") == "httpHeaderAuth"):
             n["credentials"] = {"httpHeaderAuth": ref("hdr")}
         elif t == "n8n-nodes-base.executeWorkflow":
             p["workflowId"] = {"__rl": True, "value": WF_IDS["WF-3"], "mode": "list",

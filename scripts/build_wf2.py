@@ -441,11 +441,13 @@ def build(root):
 
     # --- optional photo ---
     IF(w, "Has photo?", "={{ $('Normalize input').first().json.photo_path !== null }}", (13, 0))
-    # Self-hosted: the app stores photos on the shared volume `uploads` (mounted read-only in n8n at /data/uploads).
-    w.add("Download photo", "n8n-nodes-base.readWriteFile", 1, {
-        "operation": "read",
-        "fileSelector": "=/data/uploads/{{ $('Normalize input').first().json.photo_path }}",
-        "options": {"dataPropertyName": "data"},
+    # Self-hosted: n8n fetches the photo from the app over the internal docker network
+    # (GET http://app:3000/api/internal/photo, X-Webhook-Secret via Header Auth; refused when it comes through the proxy).
+    w.add("Download photo", "n8n-nodes-base.httpRequest", 4.2, {
+        "url": "=http://app:3000/api/internal/photo?path={{ encodeURIComponent($('Normalize input').first().json.photo_path) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {"response": {"response": {"responseFormat": "file", "outputPropertyName": "data"}}, "timeout": 15000},
     }, (14, -1.6), retryOnFail=True, maxTries=2, waitBetweenTries=1000, onError="continueErrorOutput")
     CODE(w, "Check image bytes", CHECK_IMAGE_JS, (15, -1.6), onError="continueErrorOutput")
     CHAIN(w, "Photo analysis",

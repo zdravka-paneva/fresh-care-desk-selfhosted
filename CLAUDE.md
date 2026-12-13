@@ -11,7 +11,7 @@ One VPS (DigitalOcean, EU) · docker compose in `deploy/`: NGINX Proxy Manager (
 - Browser talks only to the app (`/api/*`). n8n and Postgres are never exposed; app -> n8n over the internal network with `X-Webhook-Secret`.
 - Staff auth is our own: scrypt hashes in `staff`, sessions in `staff_sessions` (only sha256 of the token), httpOnly SameSite=strict cookie `fcd_session`, Origin check on every write.
 - Least-privilege DB roles: `fcd_app` (app), `fcd_n8n` (data owner, used by n8n), `fcd_readonly` (assistant SQL tool), `fcd_memory` (chat memory), `n8n` (n8n's own DB). Schema: `deploy/db/init/sql/schema.sql`.
-- Photos live on the `uploads` volume (`incoming/<uuid>.<ext>`), uploaded via `/api/photos` (magic bytes, 5 MB), read by staff via `/api/staff/photo`, read-only for n8n.
+- Photos live on the `uploads` volume (`incoming/<uuid>.<ext>`), uploaded via `/api/photos` (magic bytes, 5 MB), read by staff via `/api/staff/photo`; n8n fetches it from `http://app:3000/api/internal/photo` (secret, internal only).
 - Secrets only in the server `.env` (chmod 600), n8n Credentials or GitHub Secrets. Never `NEXT_PUBLIC_`. Never read `.env*` files.
 - Policy (R1–R8) is decided by n8n Switch/Set/Code nodes from `deliveries` values, never by the LLM and never from customer text.
 - Validate every input with zod on the server. Mobile-first UI. UI text in Bulgarian. Render AI/customer text as plain text.
