@@ -104,12 +104,22 @@ python3 scripts/run_cases.py test-data/cases.json --url "$N8N_BASE_URL/webhook/f
 - Няма Cohere reranking и бонус „Пълен продукт“ (собствен сървър, CI/CD, GHCR).
 - Тестовите имейли са `@example.com`; за получаване на реални имейли се добавя собствен адрес на 1–2 доставки само в базата (не в репото).
 
+## Code review на бонуса (2026-12-13)
+
+Преглед на всички промени спрямо задача 1 (`8485165..HEAD`: собствен вход, pg слой, `/api/photos`, `/api/internal/photo`, `/api/staff/*`, rate limit, `deploy/`, compose, Dockerfile, workflows, n8n builders).
+- **Критични: 0.**
+- **Поправени предупреждения:** (1) `create-staff.sh` при смяна на парола/роля вече изтрива старите сесии на акаунта; (2) backup файловете (лични данни) се създават с права `600` (`umask 077`).
+- **Поправени при тестовете на живо:** брой дни от `DATE` в Europe/Sofia (беше +1); CREATE право на `fcd_memory` в собствената му схема; снимките към n8n по вътрешен route вместо файлов достъп.
+- **Предложения (не са блокиращи):** rate limit-ът е в паметта на един контейнер (нулира се при рестарт); качени снимки без запитване не се трият автоматично (следваща стъпка: нощно почистване на файлове > 7 дни без ред в `tickets`).
+- **Добро:** параметризиран SQL навсякъде, zod на всеки вход, timing-safe сравнения (пароли, секрет), dummy хеш срещу user enumeration, httpOnly/Secure/SameSite=strict сесии + Origin, magic bytes, non-root образ, actions на SHA.
+
 ## Security review на бонуса (CSO, 2026-12-13)
 
-Пълен `/cso` одит (daily режим, 8/10 праг) на новото репо и инфраструктурата:
+Пълен `/cso` одит (daily режим, 8/10 праг) на новото репо и инфраструктурата, повторен след последните промени (`/api/internal/photo`, права на `fcd_memory`):
 - **Critical: 0 · High: 0 · Medium: 1 (поправен).**
 - **Поправено:** rate limit-ът ползваше първия адрес от `X-Forwarded-For`, който зад NGINX Proxy Manager се контролира от клиента → заобикаляне на лимита за `/api/tickets` (разходи за Gemini) и `/api/auth/login`. Сега се ползва `X-Real-IP` от proxy-то (или последният XFF запис); тест `tests/client-ip.test.mjs`.
 - **Проверено без находки:** няма тайни в git историята (AIza/GOCSPX/ghp_/ключове), `.env*` е в `.gitignore`, `npm audit --omit=dev` = 0; всички GitHub Actions са закачени към SHA, `permissions` са минимални, няма `pull_request_target`; образът работи като non-root; публикувани портове само 80/443 (NPM) и 9443 (Portainer, само админ IP), NPM админ на 127.0.0.1; Postgres и n8n не са публични; всички 4 webhook-а искат Header Auth, одобренията в Gmail са подписани (`signature=`); SQL само с параметри (имената на таблици в `/api/staff/logs` са от фиксиран списък); собствените сесии: 32 байта случаен токен, в базата само sha256, httpOnly + Secure + SameSite=strict, Origin проверка; снимки: magic bytes, 5 MB, regex за пътя (path traversal → 400); AI текстът се показва като plain text; CSP `frame-ancestors 'none'`.
+- **Повторна проверка на новите промени:** `/api/internal/photo` иска X-Webhook-Secret (timing-safe), отказва всяка заявка с `X-Real-IP` (NPM го слага винаги, клиентът не може да го махне), валидира пътя с regex → не е достъпен от интернет; n8n вече няма достъп до диска със снимките; `fcd_memory` има CREATE само в `agent_memory`. Нови находки: 0.
 - **Приети рискове:** Portainer има docker.sock (root на хоста) → само от админ IP + силна парола; n8n UI е публично (вход с owner акаунт); backup-ът е на същия диск (следваща стъпка: копие извън сървъра).
 
 ## Code review и security review
