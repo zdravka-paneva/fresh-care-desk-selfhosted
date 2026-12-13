@@ -1,11 +1,11 @@
 #cloud-config
-# Fresh Care Desk – self-hosted server (Ubuntu 24.04 LTS, DigitalOcean FRA1).
+# Fresh Care Desk – self-hosted server (Ubuntu 24.04 LTS, DigitalOcean EU region).
 # Paste into "Advanced options -> Add initialization scripts (user data)" when creating the droplet.
 # Replace the ssh key line below with YOUR public key (ssh-ed25519 ...). The private key never leaves your PC.
 
 users:
   - name: deploy
-    groups: [sudo, docker]
+    groups: [sudo]
     shell: /bin/bash
     sudo: "ALL=(ALL) NOPASSWD:ALL"
     lock_passwd: true

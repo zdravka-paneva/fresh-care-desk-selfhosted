@@ -1,0 +1,47 @@
+#cloud-config
+# Fresh Care Desk – self-hosted server (Ubuntu 24.04 LTS, DigitalOcean EU region).
+# Droplet user data:  #include <raw URL of this file>
+# Instance of cloud-init.yaml with the owner's PUBLIC key (public keys are not secrets).
+
+users:
+  - name: deploy
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBJaBceoTtc/PLZwnj1ikfoBtKy63ODIAiUzqG3rwtLR my-laptop
+
+disable_root: true
+ssh_pwauth: false
+
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - unattended-upgrades
+  - apt-listchanges
+  - fail2ban
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-hardening.conf
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PubkeyAuthentication yes
+      AllowUsers deploy
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+
+runcmd:
+  - systemctl enable --now docker
+  - usermod -aG docker deploy
+  - fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - mkdir -p /opt/fcd/backups && chown -R deploy:deploy /opt/fcd && chmod 750 /opt/fcd
+  - systemctl enable --now unattended-upgrades fail2ban
+  - systemctl restart ssh
