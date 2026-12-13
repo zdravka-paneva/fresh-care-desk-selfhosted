@@ -1,5 +1,5 @@
 # Merge/push to main: test, then build a VERSIONED image and push it to GHCR.
-# No automatic deploy: the release is rolled out in Portainer (see deploy/README.md).
+# No automatic deploy: the release is rolled out in Portainer (see README "Пускане на нова версия").
 name: release
 on:
   push:

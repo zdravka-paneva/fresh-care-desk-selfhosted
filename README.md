@@ -104,6 +104,14 @@ python3 scripts/run_cases.py test-data/cases.json --url "$N8N_BASE_URL/webhook/f
 - Няма Cohere reranking и бонус „Пълен продукт“ (собствен сървър, CI/CD, GHCR).
 - Тестовите имейли са `@example.com`; за получаване на реални имейли се добавя собствен адрес на 1–2 доставки само в базата (не в репото).
 
+## Security review на бонуса (CSO, 2026-12-13)
+
+Пълен `/cso` одит (daily режим, 8/10 праг) на новото репо и инфраструктурата:
+- **Critical: 0 · High: 0 · Medium: 1 (поправен).**
+- **Поправено:** rate limit-ът ползваше първия адрес от `X-Forwarded-For`, който зад NGINX Proxy Manager се контролира от клиента → заобикаляне на лимита за `/api/tickets` (разходи за Gemini) и `/api/auth/login`. Сега се ползва `X-Real-IP` от proxy-то (или последният XFF запис); тест `tests/client-ip.test.mjs`.
+- **Проверено без находки:** няма тайни в git историята (AIza/GOCSPX/ghp_/ключове), `.env*` е в `.gitignore`, `npm audit --omit=dev` = 0; всички GitHub Actions са закачени към SHA, `permissions` са минимални, няма `pull_request_target`; образът работи като non-root; публикувани портове само 80/443 (NPM) и 9443 (Portainer, само админ IP), NPM админ на 127.0.0.1; Postgres и n8n не са публични; всички 4 webhook-а искат Header Auth, одобренията в Gmail са подписани (`signature=`); SQL само с параметри (имената на таблици в `/api/staff/logs` са от фиксиран списък); собствените сесии: 32 байта случаен токен, в базата само sha256, httpOnly + Secure + SameSite=strict, Origin проверка; снимки: magic bytes, 5 MB, regex за пътя (path traversal → 400); AI текстът се показва като plain text; CSP `frame-ancestors 'none'`.
+- **Приети рискове:** Portainer има docker.sock (root на хоста) → само от админ IP + силна парола; n8n UI е публично (вход с owner акаунт); backup-ът е на същия диск (следваща стъпка: копие извън сървъра).
+
 ## Code review и security review
 
 **/code-review (high, целият проект)** – 10 находки, всички поправени (commit `fix: code-review findings`):
