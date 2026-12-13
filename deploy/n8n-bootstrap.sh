@@ -28,6 +28,6 @@ docker compose exec -T db psql -U postgres -d freshcare -v ON_ERROR_STOP=1 -q \
 docker compose restart n8n >/dev/null
 echo "Waiting for n8n ..."; for i in $(seq 1 30); do docker compose exec -T n8n wget -qO- http://127.0.0.1:5678/healthz >/dev/null 2>&1 && break; sleep 2; done
 echo "Loading the knowledge base (WF-1) ..."
-docker compose exec -T n8n n8n execute --id=fcdWf1KbIngest00 >/dev/null 2>&1 && echo "WF-1 ok" || echo "WF-1 failed - run it once from the n8n UI"
+docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5681 n8n n8n execute --id=fcdWf1KbIngest00 >/dev/null 2>&1 && echo "WF-1 ok" || echo "WF-1 failed - run it once from the n8n UI"
 docker compose exec -T db psql -U postgres -d freshcare -tAc "select 'kb_documents: '||count(*) from kb_documents"
 echo "DONE. Last manual step: n8n -> Credentials -> 'FCD Gmail' -> Sign in with Google."
