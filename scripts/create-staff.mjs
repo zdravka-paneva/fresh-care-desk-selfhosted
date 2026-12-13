@@ -21,10 +21,13 @@ const stored = `scrypt$${N}$${R}$${P}$${salt.toString("base64")}$${hash.toString
 
 const client = new pg.Client({ connectionString: url });
 await client.connect();
-await client.query(
+const { rows } = await client.query(
   `insert into staff (email, full_name, role, password_hash) values (lower($1), $2, $3, $4)
-   on conflict (email) do update set full_name = excluded.full_name, role = excluded.role, password_hash = excluded.password_hash, active = true`,
+   on conflict (email) do update set full_name = excluded.full_name, role = excluded.role, password_hash = excluded.password_hash, active = true
+   returning id`,
   [email, fullName, role, stored],
 );
+// New password or role: log out every existing session of this account.
+await client.query("delete from staff_sessions where staff_id = $1", [rows[0].id]);
 await client.end();
 console.log(`staff account ready: ${email.toLowerCase()} (${role})`);
