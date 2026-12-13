@@ -21,7 +21,7 @@
 | Browser → API route → n8n webhook със секрет; rate limit | Браузърът вика само `/api/*`; app → `http://n8n:5678/webhook/*` с `X-Webhook-Secret` (Header Auth в n8n); rate limit на `/api/tickets`, `/api/track`, `/api/photos`, `/api/auth/login` |
 | GitHub Actions | [`ci.yml`](.github/workflows/ci.yml): PR → eslint, tsc, `npm test`, проверка на n8n JSON, build, docker build. [`release.yml`](.github/workflows/release.yml): merge в main → `ghcr.io/zdravka-paneva/fresh-care-desk-selfhosted:1.0.<run>` + `latest`. Всички actions са закачени към SHA. Без auto deploy: release се пуска в Portainer |
 | Сикрети | Сървър: `deploy/.env` (генериран от [`make-env.sh`](deploy/make-env.sh) с `openssl rand`, chmod 600, в `.gitignore`). n8n: Credentials (импортирани от [`n8n-bootstrap.sh`](deploy/n8n-bootstrap.sh), въведени скрито). GitHub: само вграденият `GITHUB_TOKEN` (packages: write) |
-| Backup с проверено възстановяване | [`backup.sh`](deploy/backup.sh) (cron 03:15, `pg_dump -Fc` на `freshcare` и `n8n`, 14 дни) + [`restore-test.sh`](deploy/restore-test.sh) (възстановява в отделна база и сравнява броя редове). Резултат на сървъра на 2026-12-13: всички таблици съвпадат (deliveries 12/12, kb_documents 10/10, staff 2/2 …) |
+| Backup с проверено възстановяване | [`backup.sh`](deploy/backup.sh) (cron 03:15, `pg_dump -Fc` на `freshcare` и `n8n`, 14 дни) + [`restore-test.sh`](deploy/restore-test.sh) (възстановява в отделна база и сравнява броя редове). Резултат на сървъра на 2026-12-13 след тестовете: всички таблици съвпадат (deliveries 12/12, tickets 16/16, kb_documents 10/10, error_log 13/13, security_log 1/1, staff 2/2) |
 
 ### Пускане на нова версия (release)
 1. Merge в `main` → GitHub Actions публикува образ `1.0.<run>` и `latest` в GHCR.
